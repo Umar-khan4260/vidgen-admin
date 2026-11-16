@@ -4,6 +4,9 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "VidGen AI - Admin Dashboard",
   description: "Management dashboard for VidGen AI users, credits, and model settings",
+  icons: {
+    icon: "/brand-icon.png",
+  },
 };
 
 export default function RootLayout({

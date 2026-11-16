@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { LayoutDashboard, Users, Settings, Sparkles, Activity, LogOut, Calendar, History, Cpu } from "lucide-react";
+import Image from "next/image";
+import { LayoutDashboard, Users, Settings, Activity, LogOut, Calendar, History, Cpu } from "lucide-react";
 import { logoutAction } from "./actions";
 
 /** Shell for all authenticated admin pages: fixed sidebar + internally
@@ -13,9 +14,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <div>
           {/* Brand Logo & Title */}
           <div className="h-16 flex items-center gap-3 px-6 border-b border-slate-800/80">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 to-violet-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25">
-              <Sparkles className="w-5 h-5" />
-            </div>
+            <Image
+              src="/brand-icon.png"
+              width={36}
+              height={36}
+              alt="VidGen AI"
+              className="w-9 h-9 rounded-xl"
+            />
             <div>
               <h1 className="font-bold text-base tracking-tight bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
                 VidGen AI

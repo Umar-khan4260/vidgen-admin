@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_SESSION_COOKIE, verifySessionToken } from '@/lib/session-shared';
 
-const PUBLIC_PATHS = new Set(['/login', '/api/login', '/logout']);
+const PUBLIC_PATHS = new Set(['/login', '/api/login', '/logout', '/brand-icon.png']);
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
