@@ -42,7 +42,6 @@ services:
       - ./public:/app/public
       - ./next.config.ts:/app/next.config.ts
       - ./tsconfig.json:/app/tsconfig.json
-      - ./next-env.d.ts:/app/next-env.d.ts
       - ./middleware.ts:/app/middleware.ts
       - ./.env.local:/app/.env.local:ro
       - /app/node_modules
