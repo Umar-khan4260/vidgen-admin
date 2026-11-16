@@ -1,16 +1,14 @@
 # VidGen AI Admin — Docker Compose (single configuration file)
 #
 # No Dockerfile is used. Everything is defined here:
-#   - Base image: node:20-alpine
+#   - Base image: node:22-alpine
 #   - Source code is mounted from the host (dev-friendly, no rebuild on edits)
-#   - Port is read from .env.local via ${PORT:-3000}
+#   - Port is read from .env or .env.local via ${PORT:-3000}
 #   - Install deps, build, and start in one command
 #
 # Usage:
 #   docker compose up -d
-#
-# Change port:
-#   Edit PORT in .env.local, then: docker compose up -d
+#   (or if using .env.local without .env: docker compose --env-file .env.local up -d)
 
 services:
   admin:
@@ -20,18 +18,19 @@ services:
     restart: unless-stopped
     working_dir: /app
 
-    # Port: host:container, read from .env.local
+    # Port: host:container (reads PORT from host environment / .env / .env.local)
     ports:
       - "${PORT:-3000}:${PORT:-3000}"
 
-    # Load all variables from .env.local at runtime
+    # Load all variables from .env or .env.local into the container at runtime
     env_file:
+      - path: .env
+        required: false
       - path: .env.local
         required: false
 
     environment:
       - NODE_ENV=production
-      - PORT=${PORT:-3000}
       - HOSTNAME=0.0.0.0
 
     # Mount only source code (NOT node_modules from host)
@@ -45,15 +44,15 @@ services:
       - ./tsconfig.json:/app/tsconfig.json
       - ./next-env.d.ts:/app/next-env.d.ts
       - ./middleware.ts:/app/middleware.ts
-      - ./.env.local:/app/.env.local
+      - ./.env.local:/app/.env.local:ro
       - /app/node_modules
 
-    # Install all deps (including devDeps like typescript and tailwind), build, start
-    command: sh -c "npm install --include=dev --no-audit --no-fund && npm run build && npm start"
+    # Install all deps, build, and start Next.js explicitly with the container's runtime PORT
+    command: sh -c "npm install --include=dev --no-audit --no-fund && npm run build && npx next start -p $${PORT:-3000} -H 0.0.0.0"
 
+    # Runtime healthcheck evaluated inside the container using the container's runtime PORT
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider",
-             "http://127.0.0.1:${PORT:-3000}/login"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:$${PORT:-3000}/login || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 5

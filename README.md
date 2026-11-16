@@ -75,12 +75,17 @@ nano .env.local
 ```
 *(Save and exit with `Ctrl + O`, `Enter`, `Ctrl + X`)*.
 
+Copy or symlink it to `.env` so Docker Compose uses your custom `PORT` on the host:
+```bash
+cp .env.local .env
+```
+
 > [!IMPORTANT]
 > Verify that `.env.local` contains:
 > - `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`
 > - `ADMIN_EMAIL` and `ADMIN_PASSWORD` (used to log in)
 > - `ADMIN_SESSION_SECRET` (minimum 32-character encryption secret)
-> - `PORT=3000` (or desired host port)
+> - `PORT=3000` (set your desired port, e.g. `PORT=3001` or `PORT=8080`)
 
 ---
 
@@ -88,6 +93,8 @@ nano .env.local
 Run Docker Compose in detached mode:
 ```bash
 docker compose up -d
+# Or if you didn't create a .env copy:
+docker compose --env-file .env.local up -d
 ```
 
 Docker Compose will automatically:
