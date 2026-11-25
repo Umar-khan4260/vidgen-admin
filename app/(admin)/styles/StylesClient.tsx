@@ -440,7 +440,15 @@ export default function StylesClient({ initialStyles }: StylesClientProps) {
                   }`}
                 >
                   <div className="relative h-28 w-full bg-slate-900">
-                    {style.imageUrl.startsWith('http') ? (
+                    {style.imageData ? (
+                      // Base64 image stored in Firestore — render inline
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={`data:image/jpeg;base64,${style.imageData}`}
+                        alt={style.name}
+                        className="h-28 w-full object-cover"
+                      />
+                    ) : style.imageUrl.startsWith('http') ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={style.imageUrl}
