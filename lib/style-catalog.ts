@@ -7,9 +7,9 @@
  *
  * `DEFAULT_STYLES` mirrors the styles that used to be hardcoded in the app, so
  * seeding the collection reproduces the current behaviour exactly. Their
- * `imageUrl` points at the images bundled with the app; admins can upload a
- * replacement image at any time, after which `imageUrl` becomes a Firebase
- * Storage download URL.
+ * `imageUrl` points at the images bundled with the app. Admin-uploaded images
+ * are stored as base64 in the document's `imageData` field — no Firebase
+ * Storage bucket or billing account is needed.
  */
 
 export interface StyleRecord {
@@ -17,6 +17,8 @@ export interface StyleRecord {
   name: string;
   promptSuffix: string;
   imageUrl: string;
+  /** Base64-encoded image bytes, empty when using a URL or bundled asset. */
+  imageData: string;
   accentColor: string;
   sortOrder: number;
   isDeleted: boolean;
@@ -30,6 +32,7 @@ export const DEFAULT_STYLES: SeedStyle[] = [
     name: 'Portrait',
     promptSuffix: 'portrait style',
     imageUrl: 'assets/images/portrait.png',
+    imageData: '',
     accentColor: '#EC4899',
     sortOrder: 10,
   },
@@ -38,6 +41,7 @@ export const DEFAULT_STYLES: SeedStyle[] = [
     name: 'Graffiti',
     promptSuffix: 'graffiti style',
     imageUrl: 'assets/images/grafitti.png',
+    imageData: '',
     accentColor: '#8B5CF6',
     sortOrder: 20,
   },
@@ -46,6 +50,7 @@ export const DEFAULT_STYLES: SeedStyle[] = [
     name: '3D',
     promptSuffix: '3D style',
     imageUrl: 'assets/images/3d.png',
+    imageData: '',
     accentColor: '#EF4444',
     sortOrder: 30,
   },
@@ -54,6 +59,7 @@ export const DEFAULT_STYLES: SeedStyle[] = [
     name: 'Dreamy',
     promptSuffix: 'dreamy style',
     imageUrl: 'assets/images/dreamy.png',
+    imageData: '',
     accentColor: '#14B8A6',
     sortOrder: 40,
   },
@@ -62,6 +68,7 @@ export const DEFAULT_STYLES: SeedStyle[] = [
     name: 'Illustration',
     promptSuffix: 'illustration style',
     imageUrl: 'assets/images/illustration.png',
+    imageData: '',
     accentColor: '#FFA726',
     sortOrder: 50,
   },
@@ -70,6 +77,7 @@ export const DEFAULT_STYLES: SeedStyle[] = [
     name: 'Cinematic',
     promptSuffix: 'cinematic style',
     imageUrl: 'assets/images/cinematic.png',
+    imageData: '',
     accentColor: '#8B5CF6',
     sortOrder: 60,
   },
@@ -78,6 +86,7 @@ export const DEFAULT_STYLES: SeedStyle[] = [
     name: 'Anime',
     promptSuffix: 'anime style',
     imageUrl: 'assets/images/anime.png',
+    imageData: '',
     accentColor: '#EF4444',
     sortOrder: 70,
   },
@@ -86,6 +95,7 @@ export const DEFAULT_STYLES: SeedStyle[] = [
     name: 'Hyperreal',
     promptSuffix: 'hyperreal style',
     imageUrl: 'assets/images/hyperreal.png',
+    imageData: '',
     accentColor: '#14B8A6',
     sortOrder: 80,
   },
@@ -109,6 +119,7 @@ export function normalizeStyle(
     promptSuffix:
       str(data.promptSuffix).trim() || `${name.toLowerCase()} style`,
     imageUrl: str(data.imageUrl),
+    imageData: str(data.imageData),
     accentColor: str(data.accentColor, '#5B8DEF'),
     sortOrder: num(data.sortOrder),
     isDeleted: data.isDeleted === true,

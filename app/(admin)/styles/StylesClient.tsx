@@ -128,7 +128,13 @@ export default function StylesClient({ initialStyles }: StylesClientProps) {
       sortOrder: style.sortOrder,
     });
     setImageFile(null);
-    setImagePreview(style.imageUrl.startsWith('http') ? style.imageUrl : null);
+    setImagePreview(
+      style.imageData
+        ? `data:image/jpeg;base64,${style.imageData}`
+        : style.imageUrl.startsWith('http')
+          ? style.imageUrl
+          : null
+    );
     setRemoveImage(false);
     setStatus(null);
     setModalOpen(true);
@@ -188,6 +194,7 @@ export default function StylesClient({ initialStyles }: StylesClientProps) {
       promptSuffix:
         form.promptSuffix.trim() || `${form.name.trim().toLowerCase()} style`,
       imageUrl: res.imageUrl || '',
+      imageData: res.imageData || '',
       accentColor: form.accentColor || '#5B8DEF',
       sortOrder: Number(form.sortOrder) || 0,
       isDeleted: false,
@@ -302,7 +309,6 @@ export default function StylesClient({ initialStyles }: StylesClientProps) {
           ? `${res.created} default style(s) written to Firestore.`
           : 'All default styles already exist.',
     });
-    setStyles(sortStyles(res.styles));
     router.refresh();
   };
 

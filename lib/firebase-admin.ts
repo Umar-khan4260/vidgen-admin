@@ -1,7 +1,6 @@
 import { getApps, initializeApp, cert, type App } from 'firebase-admin/app';
 import { getFirestore, FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { getAuth, type Auth } from 'firebase-admin/auth';
-import { getStorage } from 'firebase-admin/storage';
 
 let app: App;
 
@@ -29,10 +28,5 @@ if (!getApps().length) {
 
 export const adminDb: Firestore = getFirestore(app);
 export const adminAuth: Auth = getAuth(app);
-export const adminStorage = getStorage(app);
-
-/** Bucket that holds uploaded style images. */
-export const STYLE_BUCKET_NAME =
-  process.env.FIREBASE_STORAGE_BUCKET || 'vidgen-ai-backend.firebasestorage.app';
 
 export { FieldValue };
