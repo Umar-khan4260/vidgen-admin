@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { updateModelsAction, saveModelPricingAction } from './actions';
+import { updateModelsAction, saveModelPricingAction, seedModelPricingAction } from './actions';
 import {
   MODEL_CATALOG,
   MODEL_CATEGORIES,
@@ -57,6 +57,7 @@ export default function ModelsClient({
   );
   const [editingPricing, setEditingPricing] = useState<Set<string>>(new Set());
   const [savingPricing, setSavingPricing] = useState<Set<string>>(new Set());
+  const [seeding, setSeeding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{
     text: string;
@@ -193,6 +194,24 @@ export default function ModelsClient({
     }
   };
 
+  const handleSeed = async () => {
+    setSeeding(true);
+    setStatusMsg(null);
+    const res = await seedModelPricingAction();
+    setSeeding(false);
+    if (!res.success) {
+      setStatusMsg({
+        text: res.error || 'Failed to seed model pricing.',
+        error: true,
+      });
+      return;
+    }
+    setStatusMsg({
+      text: res.created > 0 ? `${res.created} model(s) seeded with default pricing.` : 'All models already have pricing.',
+    });
+    router.refresh();
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -302,6 +321,20 @@ export default function ModelsClient({
           >
             {allExpanded ? 'Collapse all' : 'Expand all'}
           </button>
+
+          <button
+            type="button"
+            onClick={handleSeed}
+            disabled={seeding}
+            className="shrink-0 px-3 py-2 rounded-xl bg-slate-800/70 border border-slate-700/60 text-[11px] font-semibold text-slate-300 hover:text-white hover:border-indigo-500/50 transition-all disabled:opacity-50"
+          >
+            {seeding ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <RotateCcw className="w-3.5 h-3.5" />
+            )}
+            Seed Defaults
+          </button>
         </div>
 
         {knownDisabledCount > 0 && (
@@ -385,16 +418,13 @@ export default function ModelsClient({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3">
                     {group.models.map((model) => {
                       const isDisabled = disabledModelSet.has(model.id);
-                      const pricing = modelPricing[model.id] || {
-                        kieCost: 0,
-                        marginPercent: 0,
-                      };
+                      const pricing = modelPricing[model.id];
+                      const isConfigured = pricing != null;
+                      const kieCost = isConfigured ? pricing.kieCost : 0;
+                      const marginPercent = isConfigured ? pricing.marginPercent : 0;
                       const isEditing = editingPricing.has(model.id);
                       const isSaving = savingPricing.has(model.id);
-                      const userCost = calcUserCost(
-                        pricing.kieCost,
-                        pricing.marginPercent
-                      );
+                      const userCost = calcUserCost(kieCost, marginPercent);
 
                       return (
                         <div
@@ -437,7 +467,7 @@ export default function ModelsClient({
                               <>
                                 <input
                                   type="number"
-                                  value={pricingEditDraft[model.id]?.kieCost ?? String(pricing.kieCost)}
+                                  value={pricingEditDraft[model.id]?.kieCost ?? String(kieCost)}
                                   onChange={(e) =>
                                     setPricingEditDraft((prev) => ({
                                       ...prev,
@@ -451,7 +481,7 @@ export default function ModelsClient({
                                 />
                                 <input
                                   type="number"
-                                  value={pricingEditDraft[model.id]?.marginPercent ?? String(pricing.marginPercent)}
+                                  value={pricingEditDraft[model.id]?.marginPercent ?? String(marginPercent)}
                                   onChange={(e) =>
                                     setPricingEditDraft((prev) => ({
                                       ...prev,
@@ -467,8 +497,8 @@ export default function ModelsClient({
                                   User pays:{' '}
                                   <span className="font-semibold text-white">
                                     {calcUserCost(
-                                      Number(pricingEditDraft[model.id]?.kieCost ?? pricing.kieCost),
-                                      Number(pricingEditDraft[model.id]?.marginPercent ?? pricing.marginPercent)
+                                      Number(pricingEditDraft[model.id]?.kieCost ?? kieCost),
+                                      Number(pricingEditDraft[model.id]?.marginPercent ?? marginPercent)
                                     )}
                                   </span>{' '}
                                   credits
@@ -497,21 +527,27 @@ export default function ModelsClient({
                               </>
                             ) : (
                               <>
-                                <div className="flex items-center gap-1 text-[10px] text-slate-300">
-                                  <span className="font-mono">
-                                    {pricing.kieCost}
+                                {isConfigured ? (
+                                  <div className="flex items-center gap-1 text-[10px] text-slate-300">
+                                    <span className="font-mono">
+                                      {kieCost}
+                                    </span>
+                                    <span>KIE</span>
+                                    <span>/</span>
+                                    <span className="font-mono">
+                                      {marginPercent}%
+                                    </span>
+                                    <span>margin</span>
+                                    <span>=</span>
+                                    <span className="font-semibold text-white">
+                                      {userCost} credits
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-[10px] text-slate-500">
+                                    Not configured
                                   </span>
-                                  <span>KIE</span>
-                                  <span>/</span>
-                                  <span className="font-mono">
-                                    {pricing.marginPercent}%
-                                  </span>
-                                  <span>margin</span>
-                                  <span>=</span>
-                                  <span className="font-semibold text-white">
-                                    {userCost} credits
-                                  </span>
-                                </div>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => togglePricingEdit(model.id)}
