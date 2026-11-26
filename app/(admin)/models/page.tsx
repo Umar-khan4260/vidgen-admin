@@ -17,6 +17,11 @@ export default async function ModelsPage() {
       )
     : [];
 
+  const globalMarginPercent =
+    typeof config.globalMarginPercent === 'number'
+      ? config.globalMarginPercent
+      : 0;
+
   // Build a map of modelId -> pricing for quick lookup in the client.
   const modelPricing: Record<string, { kieCost: number; marginPercent: number }> = {};
   for (const doc of pricingSnapshot.docs) {
@@ -43,6 +48,7 @@ export default async function ModelsPage() {
       <ModelsClient
         initialDisabledModels={disabledModels}
         initialModelPricing={modelPricing}
+        initialGlobalMarginPercent={globalMarginPercent}
       />
     </div>
   );

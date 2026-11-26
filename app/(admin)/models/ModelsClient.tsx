@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { updateModelsAction, saveModelPricingAction, seedModelPricingAction } from './actions';
+import { updateModelsAction, saveModelPricingAction, seedModelPricingAction, saveGlobalMarginAction } from './actions';
 import {
   MODEL_CATALOG,
   MODEL_CATEGORIES,
@@ -25,6 +25,7 @@ import {
 interface ModelsClientProps {
   initialDisabledModels: string[];
   initialModelPricing?: Record<string, { kieCost: number; marginPercent: number }>;
+  initialGlobalMarginPercent?: number;
 }
 
 const CATEGORY_LABEL: Record<ModelCategory, string> = MODEL_CATEGORIES.reduce(
@@ -43,6 +44,7 @@ const calcUserCost = (kieCost: number, marginPercent: number) =>
 export default function ModelsClient({
   initialDisabledModels,
   initialModelPricing,
+  initialGlobalMarginPercent,
 }: ModelsClientProps) {
   const router = useRouter();
 
@@ -52,11 +54,18 @@ export default function ModelsClient({
   const [modelPricing, setModelPricing] = useState<Record<string, { kieCost: number; marginPercent: number }>>(
     initialModelPricing || {}
   );
+  const [globalMarginPercent, setGlobalMarginPercent] = useState<number>(
+    initialGlobalMarginPercent || 0
+  );
+  const [globalMarginDraft, setGlobalMarginDraft] = useState<string>(
+    String(initialGlobalMarginPercent || 0)
+  );
   const [pricingEditDraft, setPricingEditDraft] = useState<Record<string, { kieCost: string; marginPercent: string }>>(
     {}
   );
   const [editingPricing, setEditingPricing] = useState<Set<string>>(new Set());
   const [savingPricing, setSavingPricing] = useState<Set<string>>(new Set());
+  const [savingGlobalMargin, setSavingGlobalMargin] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{
@@ -212,6 +221,35 @@ export default function ModelsClient({
     router.refresh();
   };
 
+  const handleSaveGlobalMargin = async () => {
+    const value = Number(globalMarginDraft);
+    if (isNaN(value) || value < 0 || value > 1000) {
+      setStatusMsg({
+        text: 'Margin must be between 0 and 1000 percent.',
+        error: true,
+      });
+      return;
+    }
+    setSavingGlobalMargin(true);
+    setStatusMsg(null);
+
+    const res = await saveGlobalMarginAction({ globalMarginPercent: value });
+
+    setSavingGlobalMargin(false);
+    if (res.success) {
+      setGlobalMarginPercent(value);
+      setGlobalMarginDraft(String(value));
+      setStatusMsg({
+        text: `Global margin saved: ${value}% profit on all models.`,
+      });
+    } else {
+      setStatusMsg({
+        text: res.error || 'Failed to save global margin',
+        error: true,
+      });
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -294,6 +332,43 @@ export default function ModelsClient({
               Grouped by capability. Models shared across modes are disabled
               everywhere.
             </p>
+          </div>
+        </div>
+
+        {/* Global profit margin */}
+        <div className="mt-4 mb-4 rounded-xl border border-slate-700/50 bg-slate-800/40 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-semibold text-white">Global Profit Margin</div>
+              <div className="text-[10px] text-slate-400">
+                Applied to all models. User price = ceil(KIE price × (1 + margin%))
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                value={globalMarginDraft}
+                onChange={(e) => setGlobalMarginDraft(e.target.value)}
+                className="w-20 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-sm focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+              />
+              <span className="text-xs text-slate-400">%</span>
+              <button
+                type="button"
+                onClick={handleSaveGlobalMargin}
+                disabled={savingGlobalMargin}
+                className="px-3 py-1.5 rounded-lg text-[10px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50 transition-all"
+              >
+                {savingGlobalMargin ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  'Save'
+                )}
+              </button>
+            </div>
+          </div>
+          <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-400">
+            <span className="font-mono">Current global margin:</span>
+            <span className="font-semibold text-indigo-400">{globalMarginPercent}%</span>
           </div>
         </div>
 
@@ -415,16 +490,15 @@ export default function ModelsClient({
                 </div>
 
                 {isOpen && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3">
+                  <div className="grid grid-cols-1 gap-2 p-3">
                     {group.models.map((model) => {
                       const isDisabled = disabledModelSet.has(model.id);
                       const pricing = modelPricing[model.id];
                       const isConfigured = pricing != null;
                       const kieCost = isConfigured ? pricing.kieCost : 0;
-                      const marginPercent = isConfigured ? pricing.marginPercent : 0;
                       const isEditing = editingPricing.has(model.id);
                       const isSaving = savingPricing.has(model.id);
-                      const userCost = calcUserCost(kieCost, marginPercent);
+                      const userCost = calcUserCost(kieCost, globalMarginPercent);
 
                       return (
                         <div
@@ -472,33 +546,29 @@ export default function ModelsClient({
                                     setPricingEditDraft((prev) => ({
                                       ...prev,
                                       [model.id]: {
-                                        ...(prev[model.id] || { kieCost: '', marginPercent: '' }),
                                         kieCost: e.target.value,
+                                        marginPercent: String(globalMarginPercent),
                                       },
                                     }))
                                   }
-                                  className="w-full sm:w-20 px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-white text-[10px] focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                                />
-                                <input
-                                  type="number"
-                                  value={pricingEditDraft[model.id]?.marginPercent ?? String(marginPercent)}
-                                  onChange={(e) =>
-                                    setPricingEditDraft((prev) => ({
-                                      ...prev,
-                                      [model.id]: {
-                                        ...(prev[model.id] || { kieCost: '', marginPercent: '' }),
-                                        marginPercent: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                  className="w-full sm:w-20 px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-white text-[10px] focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                                  className="w-full sm:w-24 px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-white text-[10px] focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                                 />
                                 <div className="text-[10px] text-slate-300 font-medium">
-                                  User pays:{' '}
+                                  KIE price:{' '}
+                                  <span className="font-mono text-slate-400">
+                                    {kieCost}
+                                  </span>{' '}
+                                  credits
+                                </div>
+                                <div className="text-[10px] text-slate-300 font-medium">
+                                  User price:{' '}
                                   <span className="font-semibold text-white">
                                     {calcUserCost(
-                                      Number(pricingEditDraft[model.id]?.kieCost ?? kieCost),
-                                      Number(pricingEditDraft[model.id]?.marginPercent ?? marginPercent)
+                                      Number(
+                                        pricingEditDraft[model.id]?.kieCost ??
+                                          kieCost
+                                      ),
+                                      globalMarginPercent
                                     )}
                                   </span>{' '}
                                   credits
@@ -528,20 +598,28 @@ export default function ModelsClient({
                             ) : (
                               <>
                                 {isConfigured ? (
-                                  <div className="flex items-center gap-1 text-[10px] text-slate-300">
-                                    <span className="font-mono">
-                                      {kieCost}
-                                    </span>
-                                    <span>KIE</span>
-                                    <span>/</span>
-                                    <span className="font-mono">
-                                      {marginPercent}%
-                                    </span>
-                                    <span>margin</span>
-                                    <span>=</span>
-                                    <span className="font-semibold text-white">
-                                      {userCost} credits
-                                    </span>
+                                  <div className="flex flex-col gap-1 text-[10px] text-slate-300">
+                                    <div className="flex items-center gap-1">
+                                      <span className="font-mono text-slate-400">
+                                        {kieCost}
+                                      </span>
+                                      <span className="text-slate-500">
+                                        KIE platform price
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                      <span className="font-semibold text-white">
+                                        {userCost}
+                                      </span>
+                                      <span className="text-slate-500">
+                                        credits charged to user
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                      <span className="text-slate-400">
+                                        +{globalMarginPercent}% margin
+                                      </span>
+                                    </div>
                                   </div>
                                 ) : (
                                   <span className="text-[10px] text-slate-500">

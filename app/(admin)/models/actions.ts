@@ -52,6 +52,68 @@ export async function updateModelsAction(data: { disabledModels: string[] }) {
 }
 
 /**
+ * Persists the global profit margin percentage (`admin/config.globalMarginPercent`).
+ * This margin is applied uniformly to every model's KIE cost to calculate the
+ * user-charged price: userCost = ceil(kieCost * (1 + globalMargin / 100)).
+ * Also updates all existing modelPricing documents with the new margin.
+ */
+export async function saveGlobalMarginAction(data: {
+  globalMarginPercent: number;
+}) {
+  try {
+    await requireAdmin();
+
+    const { globalMarginPercent } = data;
+
+    if (
+      typeof globalMarginPercent !== 'number' ||
+      globalMarginPercent < 0 ||
+      globalMarginPercent > 1000
+    ) {
+      return {
+        success: false as const,
+        error: 'Margin must be between 0 and 1000 percent.',
+      };
+    }
+
+    const configRef = adminDb.collection('admin').doc('config');
+
+    // Save global margin to admin config
+    await configRef.set(
+      {
+        globalMarginPercent,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    // Update all existing modelPricing documents with the new global margin
+    const pricingSnapshot = await adminDb.collection('modelPricing').get();
+    const batch = adminDb.batch();
+    for (const doc of pricingSnapshot.docs) {
+      batch.set(
+        doc.ref,
+        { marginPercent: globalMarginPercent, updatedAt: FieldValue.serverTimestamp() },
+        { merge: true }
+      );
+    }
+    await batch.commit();
+
+    revalidatePath('/models');
+    return { success: true as const };
+  } catch (error) {
+    console.error('saveGlobalMarginAction error:', error);
+    return {
+      success: false as const,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Failed to save global margin',
+    };
+  }
+}
+
+/**
  * Seeds default credit pricing into the `modelPricing` Firestore collection
  * (idempotent — skips models that already have pricing).
  *
