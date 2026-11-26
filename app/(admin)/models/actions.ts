@@ -50,3 +50,53 @@ export async function updateModelsAction(data: { disabledModels: string[] }) {
     };
   }
 }
+
+/**
+ * Saves (or updates) the credit pricing for a single model in the
+ * `modelPricing` Firestore collection. The Flutter app reads this directly to
+ * check whether a user has enough credits before generating.
+ */
+export async function saveModelPricingAction(data: {
+  modelId: string;
+  kieCost: number;
+  marginPercent: number;
+}) {
+  try {
+    await requireAdmin();
+
+    const { modelId, kieCost, marginPercent } = data;
+
+    if (!modelId || typeof modelId !== 'string') {
+      return { success: false as const, error: 'Model id is required.' };
+    }
+
+    if (typeof kieCost !== 'number' || kieCost < 0) {
+      return { success: false as const, error: 'Kie cost must be a valid number.' };
+    }
+
+    if (typeof marginPercent !== 'number' || marginPercent < 0 || marginPercent > 1000) {
+      return { success: false as const, error: 'Margin must be between 0 and 1000 percent.' };
+    }
+
+    await adminDb.collection('modelPricing').doc(modelId).set(
+      {
+        kieCost,
+        marginPercent,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    revalidatePath('/models');
+    return { success: true as const };
+  } catch (error) {
+    console.error('saveModelPricingAction error:', error);
+    return {
+      success: false as const,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Failed to save model pricing',
+    };
+  }
+}

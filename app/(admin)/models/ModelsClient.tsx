@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { updateModelsAction } from './actions';
+import { updateModelsAction, saveModelPricingAction } from './actions';
 import {
   MODEL_CATALOG,
   MODEL_CATEGORIES,
@@ -19,10 +19,12 @@ import {
   RotateCcw,
   Save,
   Search,
+  X,
 } from 'lucide-react';
 
 interface ModelsClientProps {
   initialDisabledModels: string[];
+  initialModelPricing?: Record<string, { kieCost: number; marginPercent: number }>;
 }
 
 const CATEGORY_LABEL: Record<ModelCategory, string> = MODEL_CATEGORIES.reduce(
@@ -35,14 +37,26 @@ const CATEGORY_LABEL: Record<ModelCategory, string> = MODEL_CATEGORIES.reduce(
 
 const sortIds = (ids: string[]) => [...ids].sort().join('|');
 
+const calcUserCost = (kieCost: number, marginPercent: number) =>
+  Math.ceil(kieCost * (1 + marginPercent / 100));
+
 export default function ModelsClient({
   initialDisabledModels,
+  initialModelPricing,
 }: ModelsClientProps) {
   const router = useRouter();
 
   const [disabledModels, setDisabledModels] = useState<string[]>(
     initialDisabledModels || []
   );
+  const [modelPricing, setModelPricing] = useState<Record<string, { kieCost: number; marginPercent: number }>>(
+    initialModelPricing || {}
+  );
+  const [pricingEditDraft, setPricingEditDraft] = useState<Record<string, { kieCost: string; marginPercent: string }>>(
+    {}
+  );
+  const [editingPricing, setEditingPricing] = useState<Set<string>>(new Set());
+  const [savingPricing, setSavingPricing] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{
     text: string;
@@ -110,6 +124,73 @@ export default function ModelsClient({
         ? prev.filter((id) => !ids.includes(id))
         : Array.from(new Set([...prev, ...ids]))
     );
+  };
+
+  const togglePricingEdit = (modelId: string) => {
+    setEditingPricing((prev) => {
+      const next = new Set(prev);
+      if (next.has(modelId)) {
+        next.delete(modelId);
+        setPricingEditDraft((prev) => {
+          const nextDraft = { ...prev };
+          delete nextDraft[modelId];
+          return nextDraft;
+        });
+      } else {
+        next.add(modelId);
+        const current = modelPricing[modelId] || { kieCost: 0, marginPercent: 0 };
+        setPricingEditDraft((prev) => ({
+          ...prev,
+          [modelId]: { kieCost: String(current.kieCost), marginPercent: String(current.marginPercent) },
+        }));
+      }
+      return next;
+    });
+  };
+
+  const handleSavePricing = async (modelId: string) => {
+    const draft = pricingEditDraft[modelId];
+    if (!draft) return;
+
+    setSavingPricing((prev) => new Set([...prev, modelId]));
+    setStatusMsg(null);
+
+    const res = await saveModelPricingAction({
+      modelId,
+      kieCost: Number(draft.kieCost) || 0,
+      marginPercent: Number(draft.marginPercent) || 0,
+    });
+
+    setSavingPricing((prev) => {
+      const next = new Set(prev);
+      next.delete(modelId);
+      return next;
+    });
+
+    if (res.success) {
+      setModelPricing((prev) => ({
+        ...prev,
+        [modelId]: { kieCost: Number(draft.kieCost) || 0, marginPercent: Number(draft.marginPercent) || 0 },
+      }));
+      setEditingPricing((prev) => {
+        const next = new Set(prev);
+        next.delete(modelId);
+        return next;
+      });
+      setPricingEditDraft((prev) => {
+        const nextDraft = { ...prev };
+        delete nextDraft[modelId];
+        return nextDraft;
+      });
+      setStatusMsg({
+        text: 'Model pricing saved.',
+      });
+    } else {
+      setStatusMsg({
+        text: res.error || 'Failed to save model pricing',
+        error: true,
+      });
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -304,10 +385,21 @@ export default function ModelsClient({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3">
                     {group.models.map((model) => {
                       const isDisabled = disabledModelSet.has(model.id);
+                      const pricing = modelPricing[model.id] || {
+                        kieCost: 0,
+                        marginPercent: 0,
+                      };
+                      const isEditing = editingPricing.has(model.id);
+                      const isSaving = savingPricing.has(model.id);
+                      const userCost = calcUserCost(
+                        pricing.kieCost,
+                        pricing.marginPercent
+                      );
+
                       return (
                         <div
                           key={model.id}
-                          className={`p-3 rounded-xl border flex items-start justify-between gap-2 transition-colors ${
+                          className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 transition-colors ${
                             isDisabled
                               ? 'bg-rose-500/5 border-rose-500/20'
                               : 'bg-slate-800/40 border-slate-700/50'
@@ -339,10 +431,103 @@ export default function ModelsClient({
                               )}
                           </div>
 
+                          {/* Pricing controls */}
+                          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full sm:w-auto">
+                            {isEditing ? (
+                              <>
+                                <input
+                                  type="number"
+                                  value={pricingEditDraft[model.id]?.kieCost ?? String(pricing.kieCost)}
+                                  onChange={(e) =>
+                                    setPricingEditDraft((prev) => ({
+                                      ...prev,
+                                      [model.id]: {
+                                        ...(prev[model.id] || { kieCost: '', marginPercent: '' }),
+                                        kieCost: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  className="w-full sm:w-20 px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-white text-[10px] focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                                />
+                                <input
+                                  type="number"
+                                  value={pricingEditDraft[model.id]?.marginPercent ?? String(pricing.marginPercent)}
+                                  onChange={(e) =>
+                                    setPricingEditDraft((prev) => ({
+                                      ...prev,
+                                      [model.id]: {
+                                        ...(prev[model.id] || { kieCost: '', marginPercent: '' }),
+                                        marginPercent: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  className="w-full sm:w-20 px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-white text-[10px] focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                                />
+                                <div className="text-[10px] text-slate-300 font-medium">
+                                  User pays:{' '}
+                                  <span className="font-semibold text-white">
+                                    {calcUserCost(
+                                      Number(pricingEditDraft[model.id]?.kieCost ?? pricing.kieCost),
+                                      Number(pricingEditDraft[model.id]?.marginPercent ?? pricing.marginPercent)
+                                    )}
+                                  </span>{' '}
+                                  credits
+                                </div>
+                                <div className="flex gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSavePricing(model.id)}
+                                    disabled={isSaving}
+                                    className="px-2 py-1.5 rounded-lg text-[10px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50 transition-all"
+                                  >
+                                    {isSaving ? (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <Save className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => togglePricingEdit(model.id)}
+                                    className="px-2 py-1.5 rounded-lg text-[10px] font-semibold text-slate-400 hover:text-white transition-all"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="flex items-center gap-1 text-[10px] text-slate-300">
+                                  <span className="font-mono">
+                                    {pricing.kieCost}
+                                  </span>
+                                  <span>KIE</span>
+                                  <span>/</span>
+                                  <span className="font-mono">
+                                    {pricing.marginPercent}%
+                                  </span>
+                                  <span>margin</span>
+                                  <span>=</span>
+                                  <span className="font-semibold text-white">
+                                    {userCost} credits
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => togglePricingEdit(model.id)}
+                                  className="shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-medium transition-all text-indigo-400 hover:text-indigo-300"
+                                >
+                                  Edit pricing
+                                </button>
+                              </>
+                            )}
+                          </div>
+
+                          {/* Enable/Disable toggle */}
                           <button
                             type="button"
                             onClick={() => toggleModel(model.id)}
-                            className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-medium transition-all ${
+                            className={`mt-2 sm:mt-0 shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-medium transition-all ${
                               isDisabled
                                 ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30'
                                 : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20'
