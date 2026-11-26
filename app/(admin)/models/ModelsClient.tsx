@@ -536,33 +536,31 @@ export default function ModelsClient({
                           </div>
 
                           {/* Pricing controls */}
-                          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full sm:w-auto">
+                          <div className="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto">
                             {isEditing ? (
                               <>
-                                <input
-                                  type="number"
-                                  value={pricingEditDraft[model.id]?.kieCost ?? String(kieCost)}
-                                  onChange={(e) =>
-                                    setPricingEditDraft((prev) => ({
-                                      ...prev,
-                                      [model.id]: {
-                                        kieCost: e.target.value,
-                                        marginPercent: String(globalMarginPercent),
-                                      },
-                                    }))
-                                  }
-                                  className="w-full sm:w-24 px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-white text-[10px] focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                                />
-                                <div className="text-[10px] text-slate-300 font-medium">
-                                  KIE price:{' '}
-                                  <span className="font-mono text-slate-400">
-                                    {kieCost}
-                                  </span>{' '}
-                                  credits
+                                <div className="flex-1 min-w-0">
+                                  <input
+                                    type="number"
+                                    value={pricingEditDraft[model.id]?.kieCost ?? String(kieCost)}
+                                    onChange={(e) =>
+                                      setPricingEditDraft((prev) => ({
+                                        ...prev,
+                                        [model.id]: {
+                                          kieCost: e.target.value,
+                                          marginPercent: String(globalMarginPercent),
+                                        },
+                                      }))
+                                    }
+                                    placeholder="KIE price"
+                                    className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                                  />
                                 </div>
-                                <div className="text-[10px] text-slate-300 font-medium">
-                                  User price:{' '}
-                                  <span className="font-semibold text-white">
+                                <div className="flex-1 min-w-0 flex flex-col justify-end">
+                                  <div className="text-[10px] text-slate-400 uppercase tracking-wider mb-0.5">
+                                    User price
+                                  </div>
+                                  <div className="font-bold text-indigo-400">
                                     {calcUserCost(
                                       Number(
                                         pricingEditDraft[model.id]?.kieCost ??
@@ -570,66 +568,79 @@ export default function ModelsClient({
                                       ),
                                       globalMarginPercent
                                     )}
-                                  </span>{' '}
-                                  credits
+                                    {' credits'}
+                                  </div>
                                 </div>
                                 <div className="flex gap-1">
                                   <button
                                     type="button"
                                     onClick={() => handleSavePricing(model.id)}
                                     disabled={isSaving}
-                                    className="px-2 py-1.5 rounded-lg text-[10px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50 transition-all"
+                                    className="px-3 py-2 rounded-lg text-[10px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50 transition-all"
                                   >
                                     {isSaving ? (
-                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                     ) : (
-                                      <Save className="w-3 h-3" />
+                                      <Save className="w-3.5 h-3.5" />
                                     )}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => togglePricingEdit(model.id)}
-                                    className="px-2 py-1.5 rounded-lg text-[10px] font-semibold text-slate-400 hover:text-white transition-all"
+                                    className="px-3 py-2 rounded-lg text-[10px] font-semibold text-slate-400 hover:text-white transition-all"
                                   >
-                                    <X className="w-3 h-3" />
+                                    <X className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
                               </>
                             ) : (
                               <>
                                 {isConfigured ? (
-                                  <div className="flex flex-col gap-1 text-[10px] text-slate-300">
-                                    <div className="flex items-center gap-1">
-                                      <span className="font-mono text-slate-400">
-                                        {kieCost}
-                                      </span>
-                                      <span className="text-slate-500">
-                                        KIE platform price
-                                      </span>
+                                  <div className="flex flex-col gap-1.5 w-full sm:w-auto">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-700/50 border border-slate-600/50">
+                                          <span className="text-[9px] text-slate-400 font-mono">
+                                            {kieCost}
+                                          </span>
+                                          <span className="text-[9px] text-indigo-400/70">
+                                            KIE
+                                          </span>
+                                        </span>
+                                        <span className="text-[10px] text-slate-500">
+                                          platform price
+                                        </span>
+                                      </div>
+                                      <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                                        <span className="text-[10px] font-bold text-emerald-400">
+                                          {userCost}
+                                        </span>
+                                        <span className="text-[9px] text-emerald-300">
+                                          credits charged to user
+                                        </span>
+                                      </div>
                                     </div>
-                                    <div className="flex items-center gap-1">
-                                      <span className="font-semibold text-white">
-                                        {userCost}
+                                    <div className="flex items-center gap-1 px-2 py-1 rounded bg-rose-500/5 border border-rose-500/10">
+                                      <span className="text-[9px] text-rose-400/80 font-mono">
+                                        +{globalMarginPercent}%
                                       </span>
-                                      <span className="text-slate-500">
-                                        credits charged to user
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center gap-1">
-                                      <span className="text-slate-400">
-                                        +{globalMarginPercent}% margin
+                                      <span className="text-[9px] text-slate-500">
+                                        admin margin
                                       </span>
                                     </div>
                                   </div>
                                 ) : (
-                                  <span className="text-[10px] text-slate-500">
-                                    Not configured
-                                  </span>
+                                  <div className="flex items-center justify-center gap-2 w-full sm:w-auto">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-[10px] text-rose-400">
+                                      <AlertTriangle className="w-3 h-3" />
+                                      Not configured
+                                    </span>
+                                  </div>
                                 )}
                                 <button
                                   type="button"
                                   onClick={() => togglePricingEdit(model.id)}
-                                  className="shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-medium transition-all text-indigo-400 hover:text-indigo-300"
+                                  className="shrink-0 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-all text-indigo-400 hover:text-indigo-300 border border-transparent hover:border-indigo-500/20"
                                 >
                                   Edit pricing
                                 </button>
