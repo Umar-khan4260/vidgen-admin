@@ -5,6 +5,14 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/admin-session';
 
 /**
+ * Sanitizes a model ID for use as a Firestore document ID.
+ * Model IDs like `wan/2-6-video-to-video` contain `/` which Firestore
+ * interprets as a path separator, causing an odd-component-path error.
+ * Replaces `/` with `-` so the ID becomes a single valid document segment.
+ */
+const sanitizeModelId = (modelId: string) => modelId.replace(/\//g, '-');
+
+/**
  * Persists the model availability policy (`admin/config.disabledModels`).
  *
  * Only this field is written — system settings are managed on /settings. This
@@ -233,7 +241,8 @@ export async function seedModelPricingAction() {
     let created = 0;
 
     for (const [modelId, price] of Object.entries(defaults)) {
-      const ref = adminDb.collection('modelPricing').doc(modelId);
+      const safeModelId = sanitizeModelId(modelId);
+      const ref = adminDb.collection('modelPricing').doc(safeModelId);
       const existing = await ref.get();
       if (existing.exists) continue;
 
@@ -285,7 +294,9 @@ export async function saveModelPricingAction(data: {
       return { success: false as const, error: 'Margin must be between 0 and 1000 percent.' };
     }
 
-    await adminDb.collection('modelPricing').doc(modelId).set(
+    const safeModelId = sanitizeModelId(modelId);
+
+    await adminDb.collection('modelPricing').doc(safeModelId).set(
       {
         kieCost,
         marginPercent,

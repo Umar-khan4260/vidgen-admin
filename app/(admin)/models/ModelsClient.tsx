@@ -9,6 +9,13 @@ import {
   type CatalogModel,
   type ModelCategory,
 } from '@/lib/model-catalog';
+
+/**
+ * Sanitizes a model ID for use as a Firestore document ID.
+ * Model IDs like `wan/2-6-video-to-video` contain `/` which Firestore
+ * interprets as a path separator. Replaces `/` with `-`.
+ */
+const sanitizeModelId = (modelId: string) => modelId.replace(/\//g, '-');
 import {
   AlertTriangle,
   CheckCircle2,
@@ -137,21 +144,22 @@ export default function ModelsClient({
   };
 
   const togglePricingEdit = (modelId: string) => {
+    const safeModelId = sanitizeModelId(modelId);
     setEditingPricing((prev) => {
       const next = new Set(prev);
-      if (next.has(modelId)) {
-        next.delete(modelId);
+      if (next.has(safeModelId)) {
+        next.delete(safeModelId);
         setPricingEditDraft((prev) => {
           const nextDraft = { ...prev };
-          delete nextDraft[modelId];
+          delete nextDraft[safeModelId];
           return nextDraft;
         });
       } else {
-        next.add(modelId);
-        const current = modelPricing[modelId] || { kieCost: 0, marginPercent: 0 };
+        next.add(safeModelId);
+        const current = modelPricing[safeModelId] || { kieCost: 0, marginPercent: 0 };
         setPricingEditDraft((prev) => ({
           ...prev,
-          [modelId]: { kieCost: String(current.kieCost), marginPercent: String(current.marginPercent) },
+          [safeModelId]: { kieCost: String(current.kieCost), marginPercent: String(current.marginPercent) },
         }));
       }
       return next;
@@ -159,10 +167,11 @@ export default function ModelsClient({
   };
 
   const handleSavePricing = async (modelId: string) => {
-    const draft = pricingEditDraft[modelId];
+    const safeModelId = sanitizeModelId(modelId);
+    const draft = pricingEditDraft[safeModelId];
     if (!draft) return;
 
-    setSavingPricing((prev) => new Set([...prev, modelId]));
+    setSavingPricing((prev) => new Set([...prev, safeModelId]));
     setStatusMsg(null);
 
     const res = await saveModelPricingAction({
@@ -173,23 +182,23 @@ export default function ModelsClient({
 
     setSavingPricing((prev) => {
       const next = new Set(prev);
-      next.delete(modelId);
+      next.delete(safeModelId);
       return next;
     });
 
     if (res.success) {
       setModelPricing((prev) => ({
         ...prev,
-        [modelId]: { kieCost: Number(draft.kieCost) || 0, marginPercent: Number(draft.marginPercent) || 0 },
+        [safeModelId]: { kieCost: Number(draft.kieCost) || 0, marginPercent: Number(draft.marginPercent) || 0 },
       }));
       setEditingPricing((prev) => {
         const next = new Set(prev);
-        next.delete(modelId);
+        next.delete(safeModelId);
         return next;
       });
       setPricingEditDraft((prev) => {
         const nextDraft = { ...prev };
-        delete nextDraft[modelId];
+        delete nextDraft[safeModelId];
         return nextDraft;
       });
       setStatusMsg({
@@ -492,12 +501,13 @@ export default function ModelsClient({
                 {isOpen && (
                   <div className="grid grid-cols-1 gap-2 p-3">
                     {group.models.map((model) => {
+                      const safeModelId = sanitizeModelId(model.id);
                       const isDisabled = disabledModelSet.has(model.id);
-                      const pricing = modelPricing[model.id];
+                      const pricing = modelPricing[safeModelId];
                       const isConfigured = pricing != null;
                       const kieCost = isConfigured ? pricing.kieCost : 0;
-                      const isEditing = editingPricing.has(model.id);
-                      const isSaving = savingPricing.has(model.id);
+                      const isEditing = editingPricing.has(safeModelId);
+                      const isSaving = savingPricing.has(safeModelId);
                       const userCost = calcUserCost(kieCost, globalMarginPercent);
 
                       return (
@@ -542,11 +552,11 @@ export default function ModelsClient({
                                 <div className="flex-1 min-w-0">
                                   <input
                                     type="number"
-                                    value={pricingEditDraft[model.id]?.kieCost ?? String(kieCost)}
+                                    value={pricingEditDraft[safeModelId]?.kieCost ?? String(kieCost)}
                                     onChange={(e) =>
                                       setPricingEditDraft((prev) => ({
                                         ...prev,
-                                        [model.id]: {
+                                        [safeModelId]: {
                                           kieCost: e.target.value,
                                           marginPercent: String(globalMarginPercent),
                                         },
@@ -563,7 +573,7 @@ export default function ModelsClient({
                                   <div className="font-bold text-indigo-400">
                                     {calcUserCost(
                                       Number(
-                                        pricingEditDraft[model.id]?.kieCost ??
+                                        pricingEditDraft[safeModelId]?.kieCost ??
                                           kieCost
                                       ),
                                       globalMarginPercent
