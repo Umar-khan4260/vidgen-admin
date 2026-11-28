@@ -55,6 +55,84 @@ const sortStyles = (styles: StyleRecord[]) =>
 
 const isHexColor = (value: string) => /^#[0-9a-fA-F]{6}$/.test(value);
 
+/**
+ * Firestore caps a single document at 1 MiB and base64 inflates bytes by ~33%.
+ * Re-encode uploads in the browser so they comfortably fit: longest edge is
+ * capped and JPEG quality drops until the blob is under the target size.
+ */
+const MAX_IMAGE_EDGE = 1024;
+const TARGET_IMAGE_BYTES = 600 * 1024;
+const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
+
+const formatBytes = (bytes: number) =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+const loadImageElement = (url: string) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new window.Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Image could not be decoded.'));
+    img.src = url;
+  });
+
+const canvasToJpeg = (canvas: HTMLCanvasElement, quality: number) =>
+  new Promise<Blob | null>((resolve) => {
+    canvas.toBlob(resolve, 'image/jpeg', quality);
+  });
+
+async function compressImage(file: File): Promise<File> {
+  // Already small — keep the original bytes (and any transparency/animation).
+  if (file.size <= TARGET_IMAGE_BYTES && file.type !== 'image/gif') {
+    return file;
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await loadImageElement(objectUrl);
+    const longestEdge = Math.max(img.naturalWidth, img.naturalHeight);
+    if (!longestEdge) return file;
+
+    let blob: Blob | null = null;
+
+    // Try progressively smaller canvases until the encoded size fits.
+    for (const edge of [MAX_IMAGE_EDGE, 768, 512]) {
+      const scale = Math.min(1, edge / longestEdge);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+
+      // JPEG has no alpha channel; paint white so transparent PNGs do not
+      // come out with a black background.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      for (let quality = 0.85; quality >= 0.5; quality -= 0.1) {
+        blob = await canvasToJpeg(canvas, quality);
+        if (!blob || blob.size <= TARGET_IMAGE_BYTES) break;
+      }
+
+      if (blob && blob.size <= TARGET_IMAGE_BYTES) break;
+    }
+
+    if (!blob) return file;
+    if (blob.size >= file.size && file.size <= TARGET_IMAGE_BYTES) return file;
+
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'style';
+    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+  } catch {
+    // If the browser cannot decode it, let the server report the real error.
+    return file;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export default function StylesClient({ initialStyles }: StylesClientProps) {
   const router = useRouter();
 
@@ -171,13 +249,26 @@ export default function StylesClient({ initialStyles }: StylesClientProps) {
     setSaving(true);
     setStatus(null);
 
+    let uploadFile: File | null = null;
+    if (imageFile) {
+      if (imageFile.size > MAX_SOURCE_BYTES) {
+        setSaving(false);
+        setStatus({
+          text: `That image is ${formatBytes(imageFile.size)}. Please choose one under ${formatBytes(MAX_SOURCE_BYTES)}.`,
+          error: true,
+        });
+        return;
+      }
+      uploadFile = await compressImage(imageFile);
+    }
+
     const payload = new FormData();
     payload.set('id', form.id);
     payload.set('name', form.name);
     payload.set('promptSuffix', form.promptSuffix);
     payload.set('accentColor', form.accentColor);
     payload.set('sortOrder', String(form.sortOrder));
-    if (imageFile) payload.set('image', imageFile);
+    if (uploadFile) payload.set('image', uploadFile);
     if (removeImage) payload.set('removeImage', 'true');
 
     const res = await saveStyleAction(payload);
@@ -639,7 +730,8 @@ export default function StylesClient({ initialStyles }: StylesClientProps) {
                       </button>
                     )}
                     <span className="text-[10px] text-slate-500">
-                      PNG, JPEG, WebP or GIF · max 5 MB
+                      PNG, JPEG, WebP or GIF · auto-compressed to fit Firestore
+                      {imageFile ? ` · ${formatBytes(imageFile.size)} selected` : ''}
                     </span>
                   </div>
                 </div>

@@ -45,11 +45,21 @@ export async function saveStyleAction(formData: FormData) {
       typeof existingData.imageData === 'string' ? existingData.imageData : '';
 
     if (image) {
-      // The browser already downscaled the photo; store it as base64 so no
-      // Firebase Storage / billing is required.
+      // The browser resizes and re-encodes the photo before submitting; store
+      // it as base64 so no Firebase Storage / billing is required.
       const buffer = Buffer.from(await image.arrayBuffer());
       imageData = buffer.toString('base64');
       imageUrl = '';
+
+      // Firestore rejects documents over 1 MiB. Keep a safety margin and give
+      // the admin a readable error instead of a raw Firestore failure.
+      if (imageData.length > 900_000) {
+        return {
+          success: false as const,
+          error:
+            'That image is still too large after compression. Please try a smaller one.',
+        };
+      }
     } else if (removeImage) {
       imageData = '';
       imageUrl = '';
