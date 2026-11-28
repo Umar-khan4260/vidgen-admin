@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   updateModelsAction,
   saveModelPricingAction,
+  saveGlobalMarginAction,
   seedModelPricingAction,
 } from './actions';
 import {
@@ -15,6 +16,7 @@ import {
 } from '@/lib/model-catalog';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -72,9 +74,13 @@ export default function ModelsClient({
   const [modelPricing, setModelPricing] = useState<Record<string, ModelPricing>>(
     initialModelPricing || {}
   );
-  const [globalMarginPercent] = useState<number>(
+  const [globalMarginPercent, setGlobalMarginPercent] = useState<number>(
     initialGlobalMarginPercent || 0
   );
+  const [marginDraft, setMarginDraft] = useState<string>(
+    String(initialGlobalMarginPercent || 0)
+  );
+  const [savingMargin, setSavingMargin] = useState(false);
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
   const [editingPricing, setEditingPricing] = useState<Set<string>>(new Set());
   const [savingPricing, setSavingPricing] = useState<Set<string>>(new Set());
@@ -118,6 +124,7 @@ export default function ModelsClient({
     ALL_CATEGORY_KEYS.every((key) => collapsedCategories.has(key));
   const hasChanges =
     sortIds(disabledModels) !== sortIds(initialDisabledModels || []);
+  const marginDirty = Number(marginDraft) !== globalMarginPercent;
 
   const toggleModel = (modelId: string) => {
     setDisabledModels((prev) =>
@@ -243,6 +250,44 @@ export default function ModelsClient({
     router.refresh();
   };
 
+  const handleSaveMargin = async () => {
+    const margin = Number(marginDraft);
+    if (!Number.isFinite(margin) || margin < 0 || margin > 1000) {
+      setStatusMsg({
+        text: 'Global margin must be between 0 and 1000 percent.',
+        error: true,
+      });
+      return;
+    }
+
+    setSavingMargin(true);
+    setStatusMsg(null);
+
+    const res = await saveGlobalMarginAction({ globalMarginPercent: margin });
+
+    setSavingMargin(false);
+    if (!res.success) {
+      setStatusMsg({
+        text: res.error || 'Failed to save global margin',
+        error: true,
+      });
+      return;
+    }
+
+    setGlobalMarginPercent(margin);
+    setModelPricing((prev) => {
+      const next: Record<string, ModelPricing> = {};
+      for (const [id, price] of Object.entries(prev)) {
+        next[id] = { ...price, marginPercent: margin };
+      }
+      return next;
+    });
+    setStatusMsg({
+      text: `Global margin set to ${margin}%. All existing model prices updated.`,
+    });
+    router.refresh();
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -298,6 +343,42 @@ export default function ModelsClient({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700/60">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Margin
+            </span>
+            <input
+              type="number"
+              min={0}
+              max={1000}
+              step="any"
+              aria-label="Global margin percent"
+              value={marginDraft}
+              onChange={(e) => setMarginDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleSaveMargin();
+                }
+              }}
+              className="w-12 bg-transparent text-right text-xs font-mono text-white focus:outline-none"
+            />
+            <span className="text-xs text-slate-400">%</span>
+            <button
+              type="button"
+              onClick={() => void handleSaveMargin()}
+              disabled={savingMargin || !marginDirty}
+              className="ml-1 flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+              title="Apply this margin to every model"
+            >
+              {savingMargin ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Check className="w-3 h-3" />
+              )}
+              Apply
+            </button>
+          </div>
           <button
             type="button"
             onClick={toggleAllCategories}
