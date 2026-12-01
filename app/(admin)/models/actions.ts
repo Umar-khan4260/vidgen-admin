@@ -192,7 +192,7 @@ export async function seedModelPricingAction() {
       'veo3_lite': { kieCost: 5, marginPercent: 20 },
       'volcengine/text-to-video': { kieCost: 8, marginPercent: 20 },
       'wan/2-2-a14b-text-to-video-turbo': { kieCost: 8, marginPercent: 20 },
-      'wan/2-5b-text-to-video': { kieCost: 60, marginPercent: 20 },
+      'wan/2-5-text-to-video': { kieCost: 60, marginPercent: 20 },
       'wan/2-6-text-to-video': { kieCost: 70, marginPercent: 20 },
 
       // Image to Video

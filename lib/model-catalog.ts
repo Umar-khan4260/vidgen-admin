@@ -111,7 +111,7 @@ export const MODEL_CATALOG: CatalogModel[] = [
   { id: "veo3_lite", name: "Veo 3.1 Lite", category: 'text-to-video', alsoUsedIn: ['image-to-video'] },
   { id: "volcengine/text-to-video", name: "Volcengine", category: 'text-to-video' },
   { id: "wan/2-2-a14b-text-to-video-turbo", name: "Wan 2.2 A14B Turbo", category: 'text-to-video' },
-  { id: "wan/2-5b-text-to-video", name: "Wan 2.5B", category: 'text-to-video' },
+  { id: "wan/2-5-text-to-video", name: "Wan 2.5B", category: 'text-to-video' },
   { id: "wan/2-6-text-to-video", name: "Wan 2.6", category: 'text-to-video' },
   { id: "bytedance/v1-lite-image-to-video", name: "Bytedance V1 Lite", category: 'image-to-video' },
   { id: "bytedance/v1-pro-image-to-video", name: "Bytedance V1 Pro", category: 'image-to-video' },
