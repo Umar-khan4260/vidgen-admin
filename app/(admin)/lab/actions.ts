@@ -1,5 +1,6 @@
 'use server';
 
+import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { adminDb, FieldValue } from '@/lib/firebase-admin';
 import { requireAdmin } from '@/lib/admin-session';
@@ -10,6 +11,60 @@ const failure = (error: unknown) => ({
   error:
     error instanceof Error ? error.message : 'Something went wrong. Try again.',
 });
+
+/** Cloudinary signed-upload handshake for Lab video files.
+ *
+ * The browser uploads the file straight to Cloudinary (so Next.js server
+ * actions never see a multi-megabyte body), but it can only do so with a
+ * short-lived signature created here using the API secret. The secret never
+ * leaves the server.
+ *
+ * Required environment variables:
+ *   CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET
+ * Optional:
+ *   CLOUDINARY_LAB_FOLDER (defaults to `vidgen/lab`)
+ */
+export async function createVideoUploadSignatureAction() {
+  try {
+    await requireAdmin();
+
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+    const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+    const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+
+    if (!cloudName || !apiKey || !apiSecret) {
+      return {
+        success: false as const,
+        error:
+          'Cloudinary is not configured. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET to the admin environment.',
+      };
+    }
+
+    const folder =
+      process.env.CLOUDINARY_LAB_FOLDER?.trim() || 'vidgen/lab';
+    const timestamp = Math.floor(Date.now() / 1000);
+
+    // Cloudinary signatures: params sorted alphabetically, joined as
+    // `key=value&…`, then the API secret is appended before SHA-1.
+    const toSign = `folder=${folder}&timestamp=${timestamp}`;
+    const signature = createHash('sha1')
+      .update(`${toSign}${apiSecret}`)
+      .digest('hex');
+
+    return {
+      success: true as const,
+      cloudName,
+      apiKey,
+      timestamp,
+      signature,
+      folder,
+      uploadUrl: `https://api.cloudinary.com/v1_1/${cloudName}/video/upload`,
+    };
+  } catch (error) {
+    console.error('createVideoUploadSignatureAction error:', error);
+    return failure(error);
+  }
+}
 
 const sectionKeys = LAB_SECTIONS.map((entry) => entry.key);
 const normalizeSection = (value: string) =>

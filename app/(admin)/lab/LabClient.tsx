@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  createVideoUploadSignatureAction,
   moveLabItemAction,
   restoreLabItemAction,
   saveLabItemAction,
@@ -78,6 +79,8 @@ const sortItems = (items: LabItemRecord[]) =>
 const MAX_IMAGE_EDGE = 1024;
 const TARGET_IMAGE_BYTES = 600 * 1024;
 const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
+/** Cloudinary's free plan caps a single video at 100 MB. */
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 
 const formatBytes = (bytes: number) =>
   bytes >= 1024 * 1024
@@ -153,6 +156,14 @@ const posterMime = (base64: string) => {
 
 const isHttp = (value: string) => /^https?:\/\//i.test(value);
 
+/** Cloudinary can deliver a JPEG frame from any uploaded video. */
+const derivePosterUrl = (videoUrl: string) => {
+  if (!videoUrl.includes('/video/upload/')) return '';
+  return videoUrl
+    .replace('/video/upload/', '/video/upload/so_0,w_720,q_auto/')
+    .replace(/\.(mp4|webm|mov|m4v|ogv)$/i, '.jpg');
+};
+
 export default function LabClient({ initialItems }: LabClientProps) {
   const router = useRouter();
 
@@ -169,12 +180,15 @@ export default function LabClient({ initialItems }: LabClientProps) {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
   const [status, setStatus] = useState<{
     text: string;
     error?: boolean;
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     return () => {
@@ -265,6 +279,105 @@ export default function LabClient({ initialItems }: LabClientProps) {
       setPosterFile(null);
       setPosterPreview(null);
     }
+  };
+
+  /** Uploads the video straight to Cloudinary with a server-signed token. */
+  const uploadVideoToCloudinary = async (file: File) => {
+    if (!file.type.startsWith('video/')) {
+      setStatus({ text: 'Please choose a video file.', error: true });
+      return;
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      setStatus({
+        text: `That video is ${formatBytes(file.size)}. Cloudinary's limit is ${formatBytes(MAX_VIDEO_BYTES)}.`,
+        error: true,
+      });
+      return;
+    }
+
+    setVideoUploading(true);
+    setVideoProgress(0);
+    setStatus(null);
+
+    const signature = await createVideoUploadSignatureAction();
+    if (!signature.success) {
+      setVideoUploading(false);
+      setStatus({
+        text: signature.error || 'Cloudinary is not configured.',
+        error: true,
+      });
+      return;
+    }
+
+    const body = new FormData();
+    body.append('file', file);
+    body.append('api_key', signature.apiKey);
+    body.append('timestamp', String(signature.timestamp));
+    body.append('signature', signature.signature);
+    body.append('folder', signature.folder);
+
+    const result = await new Promise<{ secureUrl: string; error?: string }>(
+      (resolve) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', signature.uploadUrl);
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            setVideoProgress(
+              Math.round((event.loaded / event.total) * 100)
+            );
+          }
+        };
+        xhr.onload = () => {
+          try {
+            const json = JSON.parse(xhr.responseText || '{}');
+            if (xhr.status >= 200 && xhr.status < 300 && json.secure_url) {
+              resolve({ secureUrl: String(json.secure_url) });
+              return;
+            }
+            resolve({
+              secureUrl: '',
+              error:
+                json?.error?.message || `Upload failed (${xhr.status}).`,
+            });
+          } catch {
+            resolve({
+              secureUrl: '',
+              error: `Upload failed (${xhr.status}).`,
+            });
+          }
+        };
+        xhr.onerror = () =>
+          resolve({
+            secureUrl: '',
+            error: 'Network error while uploading the video.',
+          });
+        xhr.send(body);
+      }
+    );
+
+    setVideoUploading(false);
+
+    if (!result.secureUrl) {
+      setStatus({
+        text: result.error || 'Cloudinary upload failed.',
+        error: true,
+      });
+      return;
+    }
+
+    const derivedPoster = derivePosterUrl(result.secureUrl);
+    setForm((prev) => ({
+      ...prev,
+      mediaType: 'video',
+      mediaUrl: result.secureUrl,
+      posterUrl: prev.posterUrl.trim() ? prev.posterUrl : derivedPoster,
+    }));
+    if (!posterFile) {
+      setPosterPreview((prev) => prev ?? (derivedPoster || null));
+    }
+    setStatus({
+      text: 'Video uploaded to Cloudinary. Save the item to publish it.',
+    });
   };
 
   const handleSave = async (event: React.FormEvent) => {
@@ -972,14 +1085,68 @@ export default function LabClient({ initialItems }: LabClientProps) {
                         mediaUrl: event.target.value,
                       }))
                     }
-                    placeholder="https://cdn.example.com/clip.mp4"
+                    placeholder="https://res.cloudinary.com/…/video/upload/…mp4"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
                     required
                   />
+
+                  <div className="mt-2.5 rounded-xl border border-dashed border-slate-700/70 bg-slate-800/30 p-3">
+                    <input
+                      ref={videoInputRef}
+                      type="file"
+                      accept="video/mp4,video/webm,video/quicktime,video/x-m4v"
+                      className="hidden"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) void uploadVideoToCloudinary(file);
+                        event.target.value = '';
+                      }}
+                    />
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-200">
+                          Upload a video file
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          MP4 / WebM / MOV · up to{' '}
+                          {formatBytes(MAX_VIDEO_BYTES)} · uploaded directly to
+                          Cloudinary
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => videoInputRef.current?.click()}
+                        disabled={videoUploading}
+                        className="shrink-0 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-slate-700/60 border border-slate-600/60 text-xs font-semibold text-slate-100 hover:border-indigo-500/60 hover:bg-slate-700 transition-all disabled:opacity-50"
+                      >
+                        {videoUploading ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Clapperboard className="w-3.5 h-3.5" />
+                        )}
+                        {videoUploading ? 'Uploading…' : 'Choose video'}
+                      </button>
+                    </div>
+
+                    {videoUploading && (
+                      <div className="mt-2.5">
+                        <div className="h-1.5 w-full rounded-full bg-slate-700/70 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-indigo-500 transition-all"
+                            style={{ width: `${videoProgress}%` }}
+                          />
+                        </div>
+                        <div className="mt-1 text-[10px] text-slate-400">
+                          {videoProgress}% uploaded
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <p className="mt-1.5 text-[11px] text-slate-500">
-                    Firestore cannot store video files — host the MP4 on a CDN /
-                    Hostinger and paste its HTTPS URL here. Bundled seed clips
-                    use <span className="font-mono">assets/lab/…</span>.
+                    Uploads go to Cloudinary using a server-signed token; the
+                    API secret never reaches the browser. A poster frame is
+                    filled in automatically if the poster field is empty.
                   </p>
                 </div>
               )}
@@ -1074,7 +1241,7 @@ export default function LabClient({ initialItems }: LabClientProps) {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || videoUploading}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-lg shadow-indigo-600/25 transition-all disabled:opacity-50"
                 >
                   {saving ? (
