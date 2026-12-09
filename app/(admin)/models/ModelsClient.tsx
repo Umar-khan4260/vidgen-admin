@@ -56,8 +56,16 @@ const CATEGORY_LABEL: Record<ModelCategory, string> = MODEL_CATEGORIES.reduce(
 
 const sortIds = (ids: string[]) => [...ids].sort().join('|');
 
+/** Charges can be fractional, so round to 2 decimal places instead of to a
+ * whole credit (ceil pushed a 0.6-credit charge up to 1). */
+const roundCredits = (value: number) => Math.round(value * 100) / 100;
+
 const calcUserCost = (kieCost: number, marginPercent: number) =>
-  Math.ceil(kieCost * (1 + marginPercent / 100));
+  roundCredits(kieCost * (1 + marginPercent / 100));
+
+/** Whole credits stay whole, fractional credits show 2 decimals. */
+const formatCredits = (value: number) =>
+  Number.isInteger(value) ? value.toString() : value.toFixed(2);
 
 const ALL_CATEGORY_KEYS = MODEL_CATEGORIES.map((category) => category.key);
 
@@ -652,7 +660,7 @@ export default function ModelsClient({
                           <div className="col-span-2">
                             <div className="flex items-baseline gap-1">
                               <span className="font-bold text-emerald-400 text-sm">
-                                {isConfigured ? userCost : '—'}
+                                {isConfigured ? formatCredits(userCost) : '—'}
                               </span>
                               <span className="text-[10px] text-slate-500">
                                 credits

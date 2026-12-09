@@ -62,7 +62,7 @@ export async function updateModelsAction(data: { disabledModels: string[] }) {
 /**
  * Persists the global profit margin percentage (`admin/config.globalMarginPercent`).
  * This margin is applied uniformly to every model's KIE cost to calculate the
- * user-charged price: userCost = ceil(kieCost * (1 + globalMargin / 100)).
+ * user-charged price: userCost = round2(kieCost * (1 + globalMargin / 100)).
  * Also updates all existing modelPricing documents with the new margin.
  */
 export async function saveGlobalMarginAction(data: {
