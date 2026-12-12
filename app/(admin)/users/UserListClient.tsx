@@ -9,6 +9,9 @@ export interface UserSummary {
   sharedUserId?: string;
   credits: number;
   subscriptionTier: string;
+  subscriptionExpired: boolean;
+  subscriptionEndFormatted: string | null;
+  missingEndDate: boolean;
   totalGenerations: number;
   platform?: string;
   isBlocked: boolean;
@@ -30,8 +33,12 @@ export default function UserListClient({ initialUsers }: { initialUsers: UserSum
         (user.sharedUserId && user.sharedUserId.toLowerCase().includes(query));
 
       const matchesTier = tierFilter === 'all' || user.subscriptionTier === tierFilter;
-      const matchesStatus = statusFilter === 'all' || 
-        (statusFilter === 'blocked' ? user.isBlocked : !user.isBlocked);
+      const matchesStatus = statusFilter === 'all' ||
+        (statusFilter === 'blocked'
+          ? user.isBlocked
+          : statusFilter === 'expired'
+          ? user.subscriptionExpired
+          : !user.isBlocked);
 
       return matchesSearch && matchesTier && matchesStatus;
     });
@@ -75,6 +82,7 @@ export default function UserListClient({ initialUsers }: { initialUsers: UserSum
             <option value="all">All Status</option>
             <option value="active">Active Only</option>
             <option value="blocked">Blocked Only</option>
+            <option value="expired">Expired Plans</option>
           </select>
         </div>
       </div>
@@ -140,17 +148,38 @@ export default function UserListClient({ initialUsers }: { initialUsers: UserSum
                   </td>
 
                   <td className="px-4 py-4">
-                    <span className={`inline-flex px-2 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap ${
-                      user.subscriptionTier === 'weekly'
-                        ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
-                        : user.subscriptionTier === 'monthly'
-                        ? 'bg-violet-500/10 text-violet-400 border border-violet-500/20'
-                        : user.subscriptionTier === 'lifetime'
-                        ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                        : 'bg-slate-800 text-slate-400'
-                    }`}>
+                    <span
+                      title={
+                        user.subscriptionExpired && user.subscriptionEndFormatted
+                          ? `Expired on ${user.subscriptionEndFormatted}`
+                          : user.missingEndDate
+                          ? 'Paid plan has no expiry date stored'
+                          : undefined
+                      }
+                      className={`inline-flex px-2 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap ${
+                        user.subscriptionExpired
+                          ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                          : user.subscriptionTier === 'weekly'
+                          ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
+                          : user.subscriptionTier === 'monthly'
+                          ? 'bg-violet-500/10 text-violet-400 border border-violet-500/20'
+                          : user.subscriptionTier === 'lifetime'
+                          ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                          : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
                       {user.subscriptionTier.toUpperCase()}
                     </span>
+                    {user.subscriptionExpired && (
+                      <div className="text-[10px] text-rose-400 mt-1 whitespace-nowrap">
+                        Expired{user.subscriptionEndFormatted ? ` ${user.subscriptionEndFormatted}` : ''}
+                      </div>
+                    )}
+                    {!user.subscriptionExpired && user.missingEndDate && (
+                      <div className="text-[10px] text-amber-400 mt-1 whitespace-nowrap">
+                        No expiry date
+                      </div>
+                    )}
                   </td>
 
                   <td className="hidden md:table-cell px-4 py-4 capitalize text-xs text-slate-300">

@@ -1,4 +1,5 @@
 import { adminDb } from '@/lib/firebase-admin';
+import { resolveSubscription, formatPlanDate } from '@/lib/subscription';
 import UserListClient, { UserSummary } from './UserListClient';
 
 export const dynamic = 'force-dynamic';
@@ -13,12 +14,16 @@ export default async function UsersPage() {
     const data = doc.data();
     const lastActive = data.lastActiveAt?.toDate();
     const created = data.createdAt?.toDate();
+    const subscription = resolveSubscription(data);
 
     return {
       id: doc.id,
       sharedUserId: data.sharedUserId || doc.id,
       credits: Number(data.credits) || 0,
-      subscriptionTier: data.subscriptionTier || 'free',
+      subscriptionTier: subscription.tier,
+      subscriptionExpired: subscription.isExpired,
+      subscriptionEndFormatted: subscription.endDate ? formatPlanDate(subscription.endDate) : null,
+      missingEndDate: subscription.missingEndDate,
       totalGenerations: Number(data.totalGenerations) || 0,
       platform: data.platform || 'macos',
       isBlocked: Boolean(data.isBlocked),

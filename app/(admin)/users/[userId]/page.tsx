@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { adminDb } from '@/lib/firebase-admin';
+import { resolveSubscription, describeSubscription } from '@/lib/subscription';
 import UserDetailClient from './UserDetailClient';
 import { 
   ArrowLeft, 
@@ -30,6 +31,7 @@ export default async function UserDetailPage({ params }: Props) {
 
   const userData = userDoc.data() || {};
   const linkedUids = userData.linkedFirebaseUids || [];
+  const subscription = resolveSubscription(userData);
 
   // Fetch last 30 transactions
   const txSnapshot = await adminDb
@@ -121,14 +123,25 @@ export default async function UserDetailPage({ params }: Props) {
             <span>Subscription Tier</span>
             <Layers className="w-4 h-4 text-indigo-400" />
           </div>
-          <div className="text-2xl font-bold text-white capitalize mt-2">
-            {userData.subscriptionTier || 'Free'}
+          <div className={`text-2xl font-bold capitalize mt-2 ${
+            subscription.isExpired ? 'text-rose-400' : 'text-white'
+          }`}>
+            {subscription.effectiveTier}
           </div>
-          <span className="text-[11px] text-slate-400">
-            {userData.subscriptionEndDate?.toDate 
-              ? `Renews ${userData.subscriptionEndDate.toDate().toLocaleDateString()}`
-              : 'Standard Plan'}
+          <span className={`text-[11px] ${
+            subscription.isExpired
+              ? 'text-rose-400'
+              : subscription.missingEndDate
+              ? 'text-amber-400'
+              : 'text-slate-400'
+          }`}>
+            {describeSubscription(subscription)}
           </span>
+          {subscription.isExpired && (
+            <span className="block text-[11px] text-slate-500 mt-0.5 capitalize">
+              Last plan: {subscription.tier}
+            </span>
+          )}
         </div>
 
         {/* Total Generations */}

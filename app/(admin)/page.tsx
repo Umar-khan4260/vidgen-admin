@@ -16,11 +16,14 @@ import {
   Loader2
 } from 'lucide-react';
 
+import { resolveSubscription } from '@/lib/subscription';
+
 interface UserDoc {
   id: string;
   sharedUserId?: string;
   credits?: number;
   subscriptionTier?: string;
+  subscriptionEndDate?: FirebaseFirestore.Timestamp;
   isBlocked?: boolean;
   blockReason?: string;
   totalGenerations?: number;
@@ -85,10 +88,10 @@ async function getDashboardData() {
     const totalGenerations = users.reduce((sum, u) => sum + (Number(u.totalGenerations) || 0), 0);
 
     const tiers = {
-      free: users.filter(u => !u.subscriptionTier || u.subscriptionTier === 'free').length,
-      weekly: users.filter(u => u.subscriptionTier === 'weekly').length,
-      monthly: users.filter(u => u.subscriptionTier === 'monthly').length,
-      lifetime: users.filter(u => u.subscriptionTier === 'lifetime').length,
+      free: users.filter(u => resolveSubscription(u).effectiveTier === 'free').length,
+      weekly: users.filter(u => resolveSubscription(u).effectiveTier === 'weekly').length,
+      monthly: users.filter(u => resolveSubscription(u).effectiveTier === 'monthly').length,
+      lifetime: users.filter(u => resolveSubscription(u).effectiveTier === 'lifetime').length,
     };
 
     const recentUsers = [...users].sort((a, b) => {
@@ -359,7 +362,9 @@ async function DashboardContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {data.recentUsers.map(user => (
+                {data.recentUsers.map(user => {
+                  const subscription = resolveSubscription(user);
+                  return (
                   <tr key={user.id} className="hover:bg-slate-800/30 transition-colors">
                     <td className="px-4 py-3 font-mono text-xs font-medium text-white max-w-[200px] truncate">
                       {user.sharedUserId || user.id}
@@ -368,17 +373,24 @@ async function DashboardContent() {
                       {user.platform || 'macos'}
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`inline-flex px-2 py-0.5 text-xs font-medium rounded-md ${
-                        user.subscriptionTier === 'weekly' 
+                      <span className={`inline-flex px-2 py-0.5 text-xs font-medium rounded-md capitalize ${
+                        subscription.isExpired
+                          ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                          : subscription.effectiveTier === 'weekly'
                           ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
-                          : user.subscriptionTier === 'monthly'
+                          : subscription.effectiveTier === 'monthly'
                           ? 'bg-violet-500/10 text-violet-400 border border-violet-500/20'
-                          : user.subscriptionTier === 'lifetime'
+                          : subscription.effectiveTier === 'lifetime'
                           ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
                           : 'bg-slate-800 text-slate-400'
                       }`}>
-                        {user.subscriptionTier || 'Free'}
+                        {subscription.effectiveTier}
                       </span>
+                      {subscription.isExpired && (
+                        <div className="text-[10px] text-rose-400 mt-0.5 capitalize">
+                          Was {subscription.tier}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 font-semibold text-white">
                       {(user.credits || 0).toLocaleString()}
@@ -406,7 +418,8 @@ async function DashboardContent() {
                       </Link>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
